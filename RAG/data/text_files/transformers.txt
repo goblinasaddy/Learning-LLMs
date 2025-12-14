@@ -1,0 +1,1138 @@
+High-level arc
+
+Language/signal processing research moved from rule-based systems → statistical models → neural models. Within neural models the key evolution was: feedforward language models → recurrent sequence models (RNNs/LSTMs) → encoder–decoder seq2seq → attention mechanisms → convolutional sequence models and finally transformer-style self-attention that removed recurrence entirely. Each step solved an important limitation of the previous step (capacity, long-range dependency, parallelism, representation flexibility).
+
+1. Statistical foundations (pre-neural era)
+
+When / why: 1980s–early 2000s.
+What changed: People modeled language with explicit probabilistic models: n-gram language models, Hidden Markov Models (HMMs) for tagging and speech, maximum-entropy models, conditional random fields (CRFs). These were robust, interpretable, and mathematically principled.
+
+Key ideas
+
+n-gram models: estimate 
+𝑃
+(
+𝑤
+𝑡
+∣
+𝑤
+𝑡
+−
+(
+𝑛
+−
+1
+)
+,
+…
+,
+𝑤
+𝑡
+−
+1
+)
+P(w
+t
+	​
+
+∣w
+t−(n−1)
+	​
+
+,…,w
+t−1
+	​
+
+) with counts and smoothing (Laplace, Kneser–Ney). Simple, but data-hungry and limited to short-context windows.
+
+HMMs / CRFs: structured probabilistic models for sequence labeling with dynamic programming (Viterbi, forward–backward). They explicitly modeled latent states and emissions.
+
+Limitations: sparse data for long contexts; heavy engineering for feature design; limited capacity to capture semantic similarity across lexical items.
+
+2. Distributional semantics & word embeddings
+
+When / why: 2000s → word2vec (2013), GloVe (2014).
+Conceptual shift: Move from discrete, one-hot word IDs to dense continuous vectors that capture semantics via distributional statistics (“you shall know a word by the company it keeps”).
+
+Important papers / methods
+
+Neural probabilistic language model (Bengio et al., 2003): earliest neural model to learn word embeddings jointly with prediction. Showed that sharing parameters across words addresses sparsity.
+
+word2vec (Mikolov et al., 2013): skip-gram / CBOW with negative sampling — simple, scalable methods to learn vectors such that dot-products predict co-occurrence. Fast and widely used.
+
+GloVe (Pennington et al., 2014): uses global co-occurrence matrix factorization with a weighted least-squares loss.
+
+Why critical: embeddings make words comparable via geometry; downstream models use these dense continuous representations instead of brittle discrete indices.
+
+3. Neural sequence models — RNNs and their gated variants
+
+When / why: 1990s → RNNs practical in 2010s with better training techniques. LSTM (1997), GRU (2014).
+What they did: Model sequences with shared-parameter recurrence:
+
+ℎ
+𝑡
+=
+𝜙
+(
+𝑊
+ℎ
+ℎ
+ℎ
+𝑡
+−
+1
++
+𝑊
+𝑥
+ℎ
+𝑥
+𝑡
++
+𝑏
+)
+h
+t
+	​
+
+=ϕ(W
+hh
+	​
+
+h
+t−1
+	​
+
++W
+xh
+	​
+
+x
+t
+	​
+
++b)
+
+which lets the model carry state across arbitrarily many timesteps.
+
+Problems with vanilla RNNs
+
+Vanishing/exploding gradients (Bengio et al.) — makes learning long-range dependencies hard.
+
+Training instability / slow convergence when sequences are long.
+
+Gated solutions
+
+LSTM (Hochreiter & Schmidhuber, 1997): introduced gates (input, forget, output) and cell state allowing gradients to flow longer and selectively update memory. Mathematically, gating controls linear vs nonlinear paths for gradient flow.
+
+GRU (Cho et al., 2014): simpler gating with comparable empirical performance.
+
+Why these matter: RNNs allowed variable-length inputs and outputs and became the backbone of many sequence tasks (speech, translation) but still had limitations in learning very long-term dependencies and in parallelizing across sequence positions.
+
+4. Encoder–Decoder (Sequence-to-Sequence) paradigm
+
+When / why: ~2014 (Sutskever et al., 2014; Cho et al., 2014).
+Problem addressed: How to map an input sequence to an output sequence of possibly different length (e.g., translation).
+
+Architecture
+
+Encoder: RNN processes input sequence 
+(
+𝑥
+1
+,
+…
+,
+𝑥
+𝑛
+)
+(x
+1
+	​
+
+,…,x
+n
+	​
+
+) producing hidden states; final encoder state summarizes input.
+
+Decoder: Another RNN generates output tokens sequentially, conditioned on the encoder summary and previous outputs.
+
+Mathematical framing
+The model learns 
+𝑃
+(
+𝑦
+1
+:
+𝑚
+∣
+𝑥
+1
+:
+𝑛
+)
+=
+∏
+𝑡
+=
+1
+𝑚
+𝑃
+(
+𝑦
+𝑡
+∣
+𝑦
+<
+𝑡
+,
+context
+)
+P(y
+1:m
+	​
+
+∣x
+1:n
+	​
+
+)=∏
+t=1
+m
+	​
+
+P(y
+t
+	​
+
+∣y
+<t
+	​
+
+,context), where context was initially a fixed-size vector (the encoder final state).
+
+Limitation: compressing the entire input into one fixed-length vector created a bottleneck, especially for long inputs; decoder had to rely on a single global summary.
+
+5. Attention mechanisms — the crucial pivot
+
+When / why: 2014–2015 (Bahdanau et al., 2015; Luong et al., 2015).
+Core idea: Instead of a single fixed context vector, let the decoder dynamically attend to different encoder hidden states at each decoding step.
+
+Basic formulation (Bahdanau / additive attention):
+
+For decoder step 
+𝑡
+t, compute alignment scores between decoder state 
+𝑠
+𝑡
+s
+t
+	​
+
+ and each encoder hidden state 
+ℎ
+𝑗
+h
+j
+	​
+
+:
+
+𝑒
+𝑡
+,
+𝑗
+=
+𝑣
+⊤
+tanh
+⁡
+(
+𝑊
+𝑠
+𝑠
+𝑡
++
+𝑊
+ℎ
+ℎ
+𝑗
++
+𝑏
+)
+e
+t,j
+	​
+
+=v
+⊤
+tanh(W
+s
+	​
+
+s
+t
+	​
+
++W
+h
+	​
+
+h
+j
+	​
+
++b)
+
+Convert to attention weights via softmax:
+
+𝛼
+𝑡
+,
+𝑗
+=
+exp
+⁡
+(
+𝑒
+𝑡
+,
+𝑗
+)
+∑
+𝑘
+exp
+⁡
+(
+𝑒
+𝑡
+,
+𝑘
+)
+α
+t,j
+	​
+
+=
+∑
+k
+	​
+
+exp(e
+t,k
+	​
+
+)
+exp(e
+t,j
+	​
+
+)
+	​
+
+
+Compute context as weighted sum:
+
+𝑐
+𝑡
+=
+∑
+𝑗
+𝛼
+𝑡
+,
+𝑗
+ℎ
+𝑗
+c
+t
+	​
+
+=
+j
+∑
+	​
+
+α
+t,j
+	​
+
+h
+j
+	​
+
+
+Decoder uses 
+𝑐
+𝑡
+c
+t
+	​
+
+ along with 
+𝑠
+𝑡
+s
+t
+	​
+
+ to predict 
+𝑦
+𝑡
+y
+t
+	​
+
+.
+
+Luong-style attention (multiplicative / dot-product):
+
+𝑒
+𝑡
+,
+𝑗
+=
+𝑠
+𝑡
+⊤
+𝑊
+ℎ
+𝑗
+or
+𝑒
+𝑡
+,
+𝑗
+=
+𝑠
+𝑡
+⊤
+ℎ
+𝑗
+e
+t,j
+	​
+
+=s
+t
+⊤
+	​
+
+Wh
+j
+	​
+
+ore
+t,j
+	​
+
+=s
+t
+⊤
+	​
+
+h
+j
+	​
+
+
+Why attention solved a core problem
+
+Direct access to encoder states: no single compressed bottleneck; decoder can query relevant input positions as needed.
+
+Interpretability: attention weights give a soft alignment between input and output positions (very useful in translation).
+
+Empirical gains: substantially improved translation quality and long-range dependence handling.
+
+Computational note: attention requires computing scores between decoder step and all encoder states per decoding step → naive cost 
+𝑂
+(
+𝑛
+𝑚
+)
+O(nm) for input length 
+𝑛
+n and output length 
+𝑚
+m. Still manageable for many tasks.
+
+6. Self-attention and early ideas that generalized attention
+
+When / why: Attention was originally cross-attention (decoder attends to encoder states). Later came the idea that attention could be applied within a single sequence — self-attention — letting each position attend to all other positions to build richer contextualized representations.
+
+Early related works
+
+Neural Turing Machines / Memory networks: ideas about external memory and read/write attention (2014–2015) introduced variable attention/access mechanisms.
+
+Self-attention use-cases: formulations of self-attention were appearing in language modeling and image tasks prior to the 2017 transformer paper; e.g., in some convolutional models and architectures that mixed convolution and attention.
+
+Convolutional seq2seq and ByteNet: (Kalchbrenner et al., 2016; Gehring et al., 2017) explored replacing recurrence with convolutions for sequence modeling to obtain parallelism and fixed-size receptive fields that grow with depth. They showed that non-recurrent architectures can compete with RNNs while being more parallelizable.
+
+Why self-attention is attractive
+
+Global receptive field in one layer: unlike convolution (local) or RNN (sequential), self-attention allows direct pairwise interactions between any two positions in a single layer.
+
+Parallelizable: attention across sequence positions can be computed with matrix multiplications, which GPUs/TPUs do extremely well — no sequential dependency during the forward pass.
+
+Flexible representation: attention produces context-aware representations that adaptively pool information across the sequence.
+
+7. Practical pain points before transformers
+
+Summarize the main issues researchers wanted to address:
+
+Sequential nature of RNNs limits parallelism. Training and inference over long sequences is slow because hidden states are computed step-by-step.
+
+Long-range dependency learning is hard. Even LSTMs struggle with very long contexts; gradients may have trouble propagating over many steps.
+
+Fixed bottleneck in plain seq2seq. Attention fixed that for encoder→decoder, but encoder/decoder still used recurrence.
+
+Computational structure mismatch. Convolutions give parallelism but need many layers (depth) to capture global context; attention provides direct global context.
+
+Hardware trends. GPUs/TPUs benefit matrix-multiplication-heavy operations — motivating algorithms that turn sequence ops into dense linear algebra.
+
+These pressures set the stage: we need an architecture that (1) allows every position to read from all other positions directly (for long-range interactions), (2) parallelizes across positions for massive speedups on modern hardware, and (3) has learnable operations expressive enough to model complex syntax/semantics.
+
+8. Leading directly into Transformers
+
+By the mid-2010s researchers had:
+
+Learned that attention is powerful and interpretable,
+
+Shown that non-recurrent architectures (convolutional seq2seq, ByteNet) can be competitive,
+
+Observed that modeling global dependencies and maximizing parallel compute utilization were essential for scaling.
+
+The logical step was to make attention the core mechanism and remove recurrence and (optionally) convolutions entirely — which is exactly what the Transformer (Vaswani et al., 2017) proposed. But we’ll stop here since you asked to start before transformers; the next step in the timeline would be to examine the Transformer paper: the self-attention block, multi-head attention, positional encodings, residual connections, layer normalization, and the scaling & empirical breakthroughs that followed (BERT, GPT, etc.).
+
+
+1. Core per-step / per-layer computational costs
+RNN / LSTM (sequential)
+
+One RNN step computes something like 
+ℎ
+𝑡
+=
+𝜎
+(
+𝑊
+ℎ
+ℎ
+ℎ
+𝑡
+−
+1
++
+𝑊
+𝑥
+ℎ
+𝑥
+𝑡
++
+𝑏
+)
+h
+t
+	​
+
+=σ(W
+hh
+	​
+
+h
+t−1
+	​
+
++W
+xh
+	​
+
+x
+t
+	​
+
++b). For a hidden size 
+𝑑
+d:
+
+One time step cost (rough): two matrix multiplies 
+∼
+𝑂
+(
+𝑑
+2
+)
+∼O(d
+2
+) (ignoring constants and input projection).
+
+Full sequence cost:
+
+Time complexity: 
+𝑂
+(
+𝑛
+𝑑
+2
+)
+Time complexity: O(nd
+2
+)
+
+Because steps are sequential, the operations are done 
+𝑛
+n times in time order; parallelism across time is limited.
+
+Memory for backprop (storing activations):
+
+Memory: 
+𝑂
+(
+𝑛
+𝑑
+)
+(plus parameters)
+Memory: O(nd)(plus parameters)
+Convolutional sequence models (1D conv, dilated convs)
+
+A single 1D convolutional layer with kernel size 
+𝑘
+k and channels 
+𝑑
+d does 
+∼
+𝑘
+∼k multiplies per position per channel:
+
+Cost per layer: 
+𝑂
+(
+𝑛
+𝑘
+𝑑
+2
+)
+O(nkd
+2
+) if using full 
+𝑑
+×
+𝑑
+d×d kernels; with depthwise separable or 1×1 bottlenecks this reduces.
+
+Stacking 
+𝐿
+L layers:
+
+Time complexity: 
+𝑂
+(
+𝐿
+𝑛
+𝑘
+𝑑
+2
+)
+Time complexity: O(Lnkd
+2
+)
+
+Receptive field grows with depth: with no dilation, receptive field 
+≈
+𝑘
+𝐿
+≈kL. With dilations, receptive field can grow exponentially in 
+𝐿
+L (e.g., WaveNet-style dilations).
+
+Memory: activations per layer 
+⇒
+⇒
+
+Memory: 
+𝑂
+(
+𝐿
+𝑛
+𝑑
+)
+Memory: O(Lnd)
+
+Convs are parallelizable across sequence positions (per layer), but require 
+𝐿
+L serial layer steps.
+
+Self-Attention (Transformer-style)
+
+Scaled dot-product attention for one head computes 
+𝑄
+,
+𝐾
+,
+𝑉
+∈
+𝑅
+𝑛
+×
+𝑑
+𝑘
+Q,K,V∈R
+n×d
+k
+	​
+
+ and then scores:
+
+Compute 
+𝑄
+𝐾
+⊤
+QK
+⊤
+: cost 
+𝑂
+(
+𝑛
+2
+𝑑
+𝑘
+)
+O(n
+2
+d
+k
+	​
+
+)
+
+Multiply attention weights with 
+𝑉
+V: cost 
+𝑂
+(
+𝑛
+2
+𝑑
+𝑣
+)
+O(n
+2
+d
+v
+	​
+
+)
+For multi-head with total model dimension 
+𝑑
+d (split into 
+ℎ
+h heads of size 
+𝑑
+𝑘
+=
+𝑑
+/
+ℎ
+d
+k
+	​
+
+=d/h):
+
+Per layer cost (dominant term):
+
+Time complexity: 
+𝑂
+(
+𝑛
+2
+𝑑
+)
+Time complexity: O(n
+2
+d)
+
+(plus linear projections 
+𝑂
+(
+𝑛
+𝑑
+2
+)
+O(nd
+2
+), which are usually smaller when 
+𝑛
+n is large)
+
+Memory: storing attention matrices is quadratic:
+
+Memory: 
+𝑂
+(
+𝑛
+2
+)
+(for attention scores / softmax weights)
+and activations 
+𝑂
+(
+𝑛
+𝑑
+)
+Memory: O(n
+2
+)(for attention scores / softmax weights)and activations O(nd)
+2. Parallelism & hardware friendliness
+
+RNNs: inherently sequential — hidden state 
+ℎ
+𝑡
+h
+t
+	​
+
+ depends on 
+ℎ
+𝑡
+−
+1
+h
+t−1
+	​
+
+. This limits parallelism over time; GPUs/TPUs cannot fully exploit massive parallel matrix ops across time. Some batching across sequences helps, and some tricks (like truncated BPTT or striding) increase throughput, but true parallelism across time steps is limited.
+
+Convolutions: parallel across positions within a layer; each layer must finish before the next. Depth 
+𝐿
+L imposes serial dependency but 
+𝐿
+L is typically much smaller than 
+𝑛
+n.
+
+Self-attention: massively parallel across positions — attention at a layer is matrix multiplies (
+𝑄
+𝐾
+⊤
+QK
+⊤
+, 
+𝐴
+𝑉
+AV) that GPUs do extremely well. This is why transformers scale so well with hardware — the costly operations are dense linear algebra.
+
+3. Receptive field & effective path length (information propagation)
+
+This is about how many “nonlinear hops” connect token 
+𝑖
+i to token 
+𝑗
+j, which affects how easily long-range dependencies are modeled and how gradients flow.
+
+RNNs
+
+Path length between positions 
+𝑖
+i and 
+𝑗
+j is 
+∣
+𝑖
+−
+𝑗
+∣
+∣i−j∣ (you must pass through all intermediate timesteps).
+
+Effective number of nonlinear transitions between distant tokens grows linearly with separation → gradient must backpropagate through many steps → vanishing/exploding gradients risk (mitigated by gates in LSTM/GRU but not removed).
+
+Consequence: modeling extremely long-range dependencies is difficult and slow to learn.
+
+Convolutions
+
+With kernel size 
+𝑘
+k and 
+𝐿
+L layers without dilation, receptive field 
+𝑅
+≈
+𝑘
+𝐿
+R≈kL. So path length ≈ 
+⌈
+∣
+𝑖
+−
+𝑗
+∣
+/
+(
+𝑘
+−
+1
+)
+⌉
+⌈∣i−j∣/(k−1)⌉ in terms of layer hops.
+
+With dilated convolutions (doubling dilation each layer), receptive field can grow exponentially with 
+𝐿
+L: 
+𝑅
+≈
+𝑂
+(
+2
+𝐿
+)
+R≈O(2
+L
+) — hence long context with moderate depth (WaveNet).
+
+Gradient path length is proportional to number of layers (not sequence length), so easier than RNN for long distances if enough layers/dilations are used.
+
+Self-attention
+
+Path length between any two positions is 1 at the same attention layer: any token can directly attend to any other token via attention weights and obtain information in a single hop.
+
+With multiple attention layers you still have short path lengths; information can be routed quickly.
+
+This direct connectivity dramatically eases learning long-range dependencies and gradient flow (fewer nonlinearities between positions).
+
+4. Gradient propagation and training stability
+RNNs
+
+Gradients must travel through many time steps; vanishing/exploding effects are classic (Bengio et al.). LSTMs/GRUs introduce gating and an additive cell state to help preserve gradients over longer horizons.
+
+Training RNNs for long sequences is sensitive to initialization, learning rate, gradient clipping; truncated BPTT is often used (trade: efficiency vs. capturing very long dependencies).
+
+Convolutions
+
+Gradients flow through 
+𝐿
+L layers; manageable if 
+𝐿
+L is moderate and residual connections / normalization are used.
+
+Dilations can make training trickier (aliasing/capacity distribution), but residuals + normalization work well.
+
+Self-attention
+
+Short information paths improve gradient signal for long-range interactions.
+
+However, attention layers alone without residual connections or normalization can be unstable; in practice, Transformers use pre/post LayerNorm, residual connections, and careful initialization (e.g., scaled dot-product with factor 
+1
+/
+𝑑
+𝑘
+1/
+d
+k
+	​
+
+	​
+
+) to stabilize training.
+
+Multi-head attention splits representation and can help optimization by providing multiple "channels" of interaction.
+
+5. Memory and scalability limits
+
+RNNs: memory for backprop 
+𝑂
+(
+𝑛
+𝑑
+)
+O(nd); runtime memory scales linearly with sequence length; suitable for long sequences in memory but slow in time.
+
+Convs: memory 
+𝑂
+(
+𝐿
+𝑛
+𝑑
+)
+O(Lnd) — increases with depth but linear in 
+𝑛
+n.
+
+Attention: naive memory 
+𝑂
+(
+𝑛
+2
+)
+O(n
+2
+) for attention weights; this becomes the limiting factor for very long sequences (e.g., 
+𝑛
+=
+65,536
+n=65,536 ⇒ huge memory). This spurred many approximations (sparse attention, locality windows, linearized attention, longformer/transformer-XL techniques) to reduce quadratic cost.
+
+6. Inductive biases & statistical/sample efficiency
+
+Inductive bias = what structures the model assumes a priori about data — influences sample efficiency and generalization.
+
+RNNs: strong sequential bias — temporal order and causality baked in. Good when sequential dependencies are naturally local and ordered (language, audio, time series). Fewer data often needed for small tasks because model exploits order structure.
+
+Convolutions: locality and translation equivariance bias. Good when local patterns matter and positional invariance is desired (audio, some sequence tasks). Convs are parameter efficient for local feature learning.
+
+Self-attention: weak locality bias (by default attention is permutation-equivariant except for positional encodings). It is more expressive and flexible but less sample efficient on small data because it must discover locality / structure from data unless architectural choices (local attention windows) or positional encodings inject bias.
+
+Practical result: Transformers shine when large datasets are available (they learn general-purpose interactions); RNNs/Convs are sometimes better for small datasets or streaming where the inductive bias helps.
+
+7. Handling position / order
+
+RNNs: order is implicit in recurrence — no additional position encoding required.
+
+Convs: local ordering encoded by kernel; stacking encodes larger order.
+
+Self-attention: attention is permutation invariant; you must give the model positional information:
+
+absolute positional encodings (sinusoidal, learned embeddings),
+
+relative positional encodings (biasing attention by distance),
+which affect the ability to model order and generalize to different lengths.
+
+Relative encodings often improve Transformers on tasks where distances matter (translation, modeling locality).
+
+8. Expressivity & representational power
+
+Attention as a dense graph: self-attention layer can compute any (bounded) pairwise interaction between positions; combined with feedforward layers it is highly expressive (universal approximator results exist for sufficiently wide/deep networks).
+
+RNNs: Turing-complete in theory (with infinite precision) but practically limited by optimization and finite resources.
+
+Convs: good at hierarchical compositional features; with depth can approximate large context functions, but may require many layers for global interactions.
+
+Overall, in practice Transformers often achieve higher representational capacity per parameter when trained with scale, leading to state-of-the-art across many domains.
+
+9. Practical trade-offs and engineering concerns
+Training speed & throughput
+
+Transformer layers are GPU-friendly: highly parallelizable matrix multiplies → superior throughput for large 
+𝐵
+B and moderate/large 
+𝑛
+n.
+
+RNNs have lower arithmetic intensity per timestep and suffer from sequential dependency → lower throughput, longer wall time.
+
+Convolutions are in between; depth may increase wall time but still leverage parallelism well.
+
+Inference latency and streaming
+
+Streaming / online: RNNs naturally support streaming since state is incremental. Transformers traditionally require the whole sequence (or window); however, transformer-XL and streaming variants add recurrence or chunked attention to enable streaming.
+
+Low-latency single-token prediction: RNNs may be better when you must update token-by-token without reprocessing entire context; transformers can be cached but still may have 
+𝑂
+(
+𝑛
+)
+O(n) per-step cost for self-attention unless caching is used.
+
+Long sequences
+
+For long 
+𝑛
+n (thousands to millions), naive Transformers hit memory and compute limits due to 
+𝑂
+(
+𝑛
+2
+)
+O(n
+2
+). Solutions:
+
+sparse / local attention (Longformer, BigBird) → reduce to near-linear complexity;
+
+recurrent chunking (Transformer-XL) → reuse hidden summaries across chunks;
+
+linearized attention approximations (Performer, linear transformers) → O(n) attention under assumptions.
+
+RNNs and convolutions naturally handle long 
+𝑛
+n with linear memory, at cost of increased time or depth.
+
+Interpretability
+
+Attention weights provide a crude, often useful interpretability signal (alignments), though caveats exist (attention ≠ explanation strictly).
+
+RNN hidden states are opaque; conv filters sometimes interpretable for local motifs.
+
+10. Summary cheat-sheet (quick reference)
+Aspect	RNN / LSTM	Convolutional (seq)	Self-Attention / Transformer
+Time complexity	
+𝑂
+(
+𝑛
+𝑑
+2
+)
+O(nd
+2
+) (sequential)	
+𝑂
+(
+𝐿
+𝑛
+𝑘
+𝑑
+2
+)
+O(Lnkd
+2
+)	
+𝑂
+(
+𝑛
+2
+𝑑
+)
+O(n
+2
+d) (dominant)
+Memory (activations)	
+𝑂
+(
+𝑛
+𝑑
+)
+O(nd)	
+𝑂
+(
+𝐿
+𝑛
+𝑑
+)
+O(Lnd)	
+𝑂
+(
+𝑛
+2
+)
++
+𝑂
+(
+𝑛
+𝑑
+)
+O(n
+2
+)+O(nd)
+Parallelism across time	Poor (sequential)	Good (per layer)	Excellent (matrix ops)
+Receptive field	Grows linearly with time ((	i-j	))
+Gradient path length between tokens	(\sim	i-j	) (long)
+Inductive bias	Strong temporal/causal	Locality / translation equivariance	Weak (flexible)
+Sample efficiency	Often better on small data	Good for local patterns	Often needs more data but scales well
+Streaming / online	Natural fit	Possible with causal conv	Needs variants (XL, chunking)
+Scalability on GPU	Limited by sequentiality	Good	Excellent (matrix-mult)
+Long-sequence feasibility	Good (time-costly)	Good w/ dilation	Naive: costly; many efficient variants exist
+11. Final practical guidance
+
+Use Transformers when: you have large datasets, you need strong modeling flexibility and parallelism, or you aim to pretrain large foundation models. Be aware of quadratic costs for very long sequences and use sparse/linear approximations if needed.
+
+Use RNNs/LSTMs when: you need true streaming or incremental processing with low memory footprint and when datasets are small or inductive temporal bias helps.
+
+Use Convolutions when: local patterns dominate and you want a compromise between parallel computation and locality bias (or when dilated convs give long context cheaply, e.g., audio).

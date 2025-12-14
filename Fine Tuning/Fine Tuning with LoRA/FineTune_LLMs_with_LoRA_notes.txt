@@ -1,0 +1,21 @@
+Summary and Notes for FineTune_LLMs_with_LoRA.ipynb
+
+Summary:
+The notebook is intended for fine-tuning Large Language Models (LLMs) using Low-Rank Adaptation (LoRA).
+Currently, it contains the initial setup steps:
+1.  Importing necessary libraries:
+    -   `datasets` (Hugging Face Datasets)
+    -   `transformers` (Hugging Face Transformers)
+    -   `peft` (Parameter-Efficient Fine-Tuning)
+    -   `torch` (PyTorch)
+    -   `evaluate` (Hugging Face Evaluate)
+    -   `numpy`
+2.  Defining the base model checkpoint:
+    -   `distilbert-base-uncased`
+
+Notes & Observations:
+-   **Current State**: The notebook is in the early stages of creation. The code stops after defining the model checkpoint.
+-   **Error Detected**: The first cell execution failed with a `ModuleNotFoundError: No module named 'cgi'`.
+    -   This error originates from `botocore`, which is a dependency of `transformers` (likely via `boto3` for AWS/Hub interactions).
+    -   The `cgi` module was deprecated and removed in Python 3.13. If you are using Python 3.13, you may need to downgrade to Python 3.12 or wait for `botocore`/`boto3` to update.
+-   **Incomplete Code**: The second cell ends abruptly with the character `i` after a comment `# define label maps`.
